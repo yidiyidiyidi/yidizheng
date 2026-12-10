@@ -120,7 +120,7 @@
         }
 
         .bio {
-            font-size: 1.15rem;
+            font-size: 1.025rem;
             position: relative;
             z-index: 1;
         }
@@ -154,10 +154,7 @@
             .intro .bio   { grid-column: 1; grid-row: 2; height: auto; gap: 1em; }
         }
         /* top of the photo and of the bio text line up with the top of "bio" in the menu */
-        .layout > main { margin-top: -1.2px; }
-        /* the menu stretches from the top of the bio text to its last line */
-        .layout { align-items: stretch; }
-        .layout > .side-nav { height: auto; align-self: stretch; padding-bottom: 5.7px; }   /* "cartography" sits on the baseline of the last line of text */
+        .layout > main { margin-top: 0.3px; }
         .bio p:first-child { margin-top: -3.8px; }
         /* WIDER TEXT: the bio text fills the space left of a narrower photo column.
            The photo stretches to the height of the text (cropped to fit), so the
@@ -174,11 +171,18 @@
                 align-items: start;
             }
             .photo {
-                margin-top: 4px;      /* photo top level with "bio" / the first line */
+                margin-top: 2.5px;    /* photo top level with "bio" / the first line */
             }
             .photo img {
                 width: 100%;
                 height: auto;         /* 3:4, never cropped */
+            }
+            /* text set justified and sitting right next to the photo */
+            .bio {
+                justify-self: end;
+                text-align: justify;
+                hyphens: auto;
+                -webkit-hyphens: auto;
             }
         }
     </style>
@@ -206,8 +210,7 @@
                 <img src="yidi.jpg" alt="Portrait of Yidi Zheng">
             </div>
             <div class="bio">
-                <p>Yidi Zheng is a PhD candidate in Cultural Anthropology at Duke University. Her dissertation project explores the private governance of historical and emerging risks in China–Africa maritime trade and the ways in which risks are identified, reinterpreted, and mediated by the infrastructure of brokerage.</p>
-                <p>Her fieldwork is supported by the Wenner-Gren Foundation and by her occasional work as a DJ of electronic music with transnational roots.</p>
+                <p>Yidi Zheng is a PhD candidate in Cultural Anthropology at Duke University. She writes about the risks in technology transfer and maritime supply chain in China–Africa trade. Her dissertation fieldwork is supported by the Wenner-Gren Foundation. She also makes mixes of electronic music of mobile roots.</p>
                 <p>Before joining Duke, she earned an M.A. in Migration and Diaspora Studies (with Distinction) from SOAS, University of London, and a B.A. in French Language and Literature from Sichuan University. Her earlier research and advocacy focused on labor migration within China's agricultural and industrial sectors.</p>
             </div>
         </section>
@@ -217,24 +220,61 @@
 
 
 <script>
-    // Bio page: size the 3:4 photo so its height matches the bio text
-    // (from the top of the first line to the baseline of the last line).
+    // Bio page: size the 3:4 photo to the height of the menu
     (function () {
-        var TOP = 4, BOTTOM = 9.4;               // gaps between the text box and its first/last line
         var root = document.documentElement, bio = document.querySelector('.bio');
-        function textH() { return bio.getBoundingClientRect().height - TOP - BOTTOM; }
+        // the photo (3:4) runs from the top of "bio" to the baseline of "cartography"
+        function baseline(el) {
+            // wrap the link's text with a zero-size marker sitting on its baseline
+            var t = el.lastChild, s = document.createElement('span'), m = document.createElement('span');
+            m.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+            el.replaceChild(s, t); s.appendChild(t); s.appendChild(m);
+            var y = m.getBoundingClientRect().bottom;
+            el.replaceChild(t, s);
+            return y;
+        }
         function fit() {
             if (window.innerWidth <= 760) { root.style.removeProperty('--photo-w'); return; }
+            var links = document.querySelectorAll('.side-nav a');
+            var img = document.querySelector('.photo img');
+            if (!links.length || !img) return;
+            var h = baseline(links[links.length - 1]) - img.getBoundingClientRect().top;
             var main = document.querySelector('.intro').getBoundingClientRect().width;
-            var maxW = main * 0.4, minW = 160, w = 280;
-            // repeat: photo width = 3/4 of the text height (the text reflows each time)
-            for (var i = 0; i < 8; i++) {
-                root.style.setProperty('--photo-w', w + 'px');
-                var next = Math.max(minW, Math.min(maxW, textH() * 3 / 4));
-                if (Math.abs(next - w) < 0.25) { w = next; break; }
-                w = (w + next) / 2;
-            }
+            var w = Math.max(160, Math.min(main * 0.4, h * 3 / 4));
             root.style.setProperty('--photo-w', w + 'px');
+            fitText(img.getBoundingClientRect().bottom);
+        }
+        // last line of the bio ends on the bottom of the photo:
+        // narrow the text column until it is as long as the photo, then
+        // open up the line spacing a touch so the last line lands exactly on it
+        function lastBaseline() {
+            var p = bio.lastElementChild, m = document.createElement('span');
+            m.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+            p.appendChild(m);
+            var y = m.getBoundingClientRect().bottom;
+            p.removeChild(m);
+            return y;
+        }
+        function fitText(target) {
+            bio.style.maxWidth = ''; bio.style.lineHeight = ''; bio.style.marginTop = '';
+            var full = bio.getBoundingClientRect().width;
+            if (lastBaseline() >= target) return;          // already long enough
+            var lo = 200, hi = full;                       // narrowest width whose last line still ends above the target
+            for (var i = 0; i < 14; i++) {
+                var mid = (lo + hi) / 2;
+                bio.style.maxWidth = mid + 'px';
+                if (lastBaseline() <= target) hi = mid; else lo = mid;
+            }
+            bio.style.maxWidth = Math.ceil(hi) + 'px';
+            // open up the line spacing a touch so the last line lands exactly on the target,
+            // pulling the box up by the extra half-leading so the first line stays put
+            var lh0 = parseFloat(getComputedStyle(bio).lineHeight), lh = lh0;
+            var lines = Math.max(1, Math.round(bio.getBoundingClientRect().height / lh0) - 1);
+            for (var k = 0; k < 4; k++) {
+                lh += (target - lastBaseline()) / lines;
+                bio.style.lineHeight = lh + 'px';
+                bio.style.marginTop = -(lh - lh0) / 2 + 'px';
+            }
         }
         if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
         window.addEventListener('load', fit);
